@@ -13,6 +13,7 @@ async function getJson(path) {
 }
 
 export async function fetchSolanaTokenMarket(mintAddress) {
+  // CoinGecko token lookup by contract address on Solana. The app keeps the API key server-side.
   const data = await getJson(`/coins/solana/contract/${encodeURIComponent(mintAddress)}`);
   const market = data.market_data || {};
   return {
@@ -35,9 +36,24 @@ export async function fetchSolanaTokenMarket(mintAddress) {
   };
 }
 
+let peerMedianCache = null;
+const PEER_MEDIAN_TTL_MS = 600_000;
+
 export async function fetchPeerMedian() {
+  // Peer set: top Solana-ecosystem tokens by market cap. The median moves
+  // slowly, so cache it for 10 minutes instead of spending API quota per check.
+  if (peerMedianCache && Date.now() - peerMedianCache.at < PEER_MEDIAN_TTL_MS) {
+    return peerMedianCache.value;
+  }
   const rows = await getJson('/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=50&page=1&sparkline=false');
-  const liquidities = rows.map((row) => row.total_volume).filter(Number.isFinite).sort((a, b) => a - b);
-  const median = liquidities.length ? liquidities[Math.floor(liquidities.length / 2)] : undefined;
-  return { source: 'CoinGecko /coins/markets?category=solana-ecosystem', medianVolume24hUsd: median, sampleSize: liquidities.length };
+  const volumes = rows.map((row) => row.total_volume).filter(Number.isFinite).sort((a, b) => a - b);
+  const mid = Math.floor(volumes.length / 2);
+  const median = volumes.length
+    ? volumes.length % 2
+      ? volumes[mid]
+      : (volumes[mid - 1] + volumes[mid]) / 2
+    : undefined;
+  const value = { source: 'CoinGecko /coins/markets?category=solana-ecosystem', medianVolume24hUsd: median, sampleSize: volumes.length };
+  peerMedianCache = { at: Date.now(), value };
+  return value;
 }

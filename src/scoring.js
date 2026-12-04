@@ -16,7 +16,9 @@ export function scorePoolAge(poolAgeDays) {
   return { score: 30, label: '池子非常新', detail: '刚上线不久，信息不足，风险主要来自未知。' };
 }
 
-export function scoreAuthorities({ mintAuthority, freezeAuthority } = {}) {
+export function scoreAuthorities({ mintAuthority, freezeAuthority, authoritiesKnown = true } = {}) {
+  // A failed mint-account read must not be scored as "authorities renounced".
+  if (!authoritiesKnown) return { score: 50, label: '权限未知', detail: '没有拿到 mint 账户数据，无法确认增发与冻结权限是否还在。' };
   const mintRisk = mintAuthority ? 35 : 0;
   const freezeRisk = freezeAuthority ? 30 : 0;
   const score = clamp(95 - mintRisk - freezeRisk);
