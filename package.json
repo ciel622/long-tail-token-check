@@ -1,0 +1,1 @@
+{"description":"Pre-swap Solana token check powered by CoinGecko market data and Solana on-chain data.","engines":{"node":">=20"},"name":"long-tail-token-check","private":true,"scripts":{"start":"node server.js","test":"node --test"},"type":"module","version":"0.1.0"}
