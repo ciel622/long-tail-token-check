@@ -4,13 +4,15 @@ A consumer-friendly Solana token checker for the Long Tail hackathon Consumer Ap
 
 ## Run locally
 
+Requires Node.js 20 or newer. No dependencies to install.
+
 ```bash
 cp .env.example .env
 npm test
 npm start
 ```
 
-Open http://127.0.0.1:4173. Without a CoinGecko API key the app runs in demo mode so reviewers can still inspect the full flow.
+Open http://127.0.0.1:4173. Without a CoinGecko API key the app runs in live-partial mode: Solana RPC and DexScreener signals are real, and the report says CoinGecko data is pending. Set `DEMO_MODE=1` to inspect the full flow with fixture data instead.
 
 ## How CoinGecko API is used
 
@@ -20,7 +22,9 @@ The API key is read only on the server from `COINGECKO_API_KEY`. It is never sen
 
 ## How Solana is used
 
-Solana JSON-RPC provides the on-chain part of the check. The server reads the mint account with `getAccountInfo` to detect mint and freeze authorities, and reads `getTokenLargestAccounts` to estimate holder concentration. These signals are combined with CoinGecko market data in a rule-based score.
+Solana JSON-RPC provides the on-chain part of the check. The server reads the mint account with `getAccountInfo` to detect mint and freeze authorities, and reads `getTokenLargestAccounts` to estimate holder concentration. The top-10 share is measured against total supply from the mint account, not against the largest accounts alone. These signals are combined with CoinGecko market data in a rule-based score.
+
+Pool-level signals that the CoinGecko token endpoint does not expose — total DEX liquidity across Solana pools, deepest-pool age, and 24h buy/sell counts for sell pressure — come from DexScreener's public token-pairs API. Every report lists which source produced each signal, and any source that fails is reported as unavailable instead of being scored as if the data were good.
 
 ## Screenshots
 
