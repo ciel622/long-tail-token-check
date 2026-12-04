@@ -28,6 +28,18 @@ test('thin new concentrated token is flagged', () => {
   assert.ok(result.total < 38);
 });
 
+test('unknown authorities are not scored as renounced', () => {
+  const result = buildCheck({
+    liquidityUsd: 800000,
+    poolAgeDays: 180,
+    authoritiesKnown: false,
+    top10Share: 0.15,
+    sellPressure: 0.3
+  });
+  assert.equal(result.parts.authorities.label, '权限未知');
+  assert.equal(result.parts.authorities.score, 50);
+});
+
 test('median comparison labels are stable', () => {
   assert.equal(compareToMedian(300, 100), '明显高于同类中位数');
   assert.equal(compareToMedian(90, 100), '接近同类中位数');
