@@ -18,7 +18,7 @@ form.addEventListener('submit', async (event) => {
   const parts = data.check.parts;
   result.innerHTML = `
     <div class="summary">
-      <div><p class="eyebrow">${data.mode} mode</p><h2>${data.check.verdict}</h2><p>${data.check.summary}</p></div>
+      <div><p class="eyebrow">${data.mode} mode</p><h2>${data.check.verdict}</h2><p>${data.check.summary}</p>${data.note ? `<p class="hint">${data.note}</p>` : ''}</div>
       <div class="score">${data.check.total}<small>/100</small></div>
     </div>
     <div class="grid">
