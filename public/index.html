@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pre-swap Token Check</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Long Tail · Consumer Apps</p>
+      <h1>Check a Solana token before you swap.</h1>
+      <p>Paste a mint address and get a plain-language risk check built from CoinGecko market data and Solana on-chain data.</p>
+      <form id="check-form">
+        <input id="mint" name="mint" placeholder="Paste Solana token mint address" autocomplete="off" required />
+        <button type="submit">Run check</button>
+      </form>
+      <p class="hint">Demo data is shown until the server has a CoinGecko API key. The key never reaches the browser.</p>
+    </section>
+    <section id="result" class="result" aria-live="polite"></section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
