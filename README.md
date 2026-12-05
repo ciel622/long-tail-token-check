@@ -18,7 +18,7 @@ Open http://127.0.0.1:4173. Without a CoinGecko API key the app runs in live-par
 
 CoinGecko is the market-data core of the product. The server uses CoinGecko token lookup by Solana contract address for price, market cap, 24h volume, price change, and available liquidity/TVL fields. It also uses CoinGecko Solana-ecosystem market rows to compute a peer median, so the report can say whether a token's activity is above, near, or below comparable tokens instead of showing isolated numbers.
 
-The API key is read only on the server from `COINGECKO_API_KEY`. It is never sent to the browser and must never be committed.
+The API key is read only on the server from `COINGECKO_API_KEY`. It is never sent to the browser and must never be committed. Paid and Analyst keys authenticate against `https://pro-api.coingecko.com/api/v3` with the `x-cg-pro-api-key` header, while Demo keys use `https://api.coingecko.com/api/v3` with `x-cg-demo-api-key`; the server picks the matching host and header automatically, and `COINGECKO_API_BASE` can override the host.
 
 ## How Solana is used
 
