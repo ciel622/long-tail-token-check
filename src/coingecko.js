@@ -1,13 +1,23 @@
-const DEFAULT_BASE = 'https://api.coingecko.com/api/v3';
+const PRO_BASE = 'https://pro-api.coingecko.com/api/v3';
+const DEMO_BASE = 'https://api.coingecko.com/api/v3';
 
-function headers() {
-  const key = process.env.COINGECKO_API_KEY;
-  return key ? { 'x-cg-pro-api-key': key, accept: 'application/json' } : { accept: 'application/json' };
+// Paid plans (including the hackathon Analyst key) authenticate against the
+// Pro host with x-cg-pro-api-key; Demo keys use the public host with
+// x-cg-demo-api-key. Sending a Pro key to the Demo host fails auth, so the
+// host and header are chosen together. COINGECKO_API_BASE overrides the host.
+export function resolveCoinGeckoConfig(env = process.env) {
+  const key = env.COINGECKO_API_KEY;
+  const base = env.COINGECKO_API_BASE || (key ? PRO_BASE : DEMO_BASE);
+  const headers = { accept: 'application/json' };
+  if (key) {
+    headers[base.includes('pro-api.coingecko.com') ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key'] = key;
+  }
+  return { base, headers };
 }
 
 async function getJson(path) {
-  const base = process.env.COINGECKO_API_BASE || DEFAULT_BASE;
-  const response = await fetch(`${base}${path}`, { headers: headers() });
+  const { base, headers } = resolveCoinGeckoConfig();
+  const response = await fetch(`${base}${path}`, { headers });
   if (!response.ok) throw new Error(`CoinGecko request failed: ${response.status}`);
   return response.json();
 }
