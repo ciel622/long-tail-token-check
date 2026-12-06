@@ -31,7 +31,7 @@ function demoPayload(mintAddress) {
     mode: 'demo',
     note: 'Demo data is shown until a CoinGecko API key is configured.',
     check: buildCheck(input),
-    comparisons: { volume24h: '接近同类中位数' },
+    comparisons: { volume24h: 'near peer median' },
     sources: ['Demo fixture', 'CoinGecko API (pending key)', 'Solana RPC (live when configured)']
   };
 }
