@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pre-swap Token Check</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #07111f; color: #eef6ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(1120px, calc(100% - 32px)); margin: 0 auto; padding: 56px 0; }
+    .hero { max-width: 860px; }
+    .eyebrow { color: #7dd3fc; letter-spacing: .12em; text-transform: uppercase; font-size: 12px; font-weight: 700; }
+    h1 { font-size: clamp(40px, 7vw, 76px); line-height: .95; margin: 12px 0 18px; }
+    p { color: #b8c7da; line-height: 1.6; }
+    form { display: flex; gap: 12px; margin: 28px 0 10px; }
+    input { flex: 1; min-width: 0; border: 1px solid #24405f; border-radius: 16px; padding: 16px; background: #0b1b30; color: #fff; }
+    button { border: 0; border-radius: 16px; padding: 0 22px; background: #38bdf8; color: #04111f; font-weight: 800; cursor: pointer; }
+    .samples { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .samples button { padding: 10px 14px; background: #0b1b30; color: #bae6fd; border: 1px solid #24405f; }
+    .hint { font-size: 14px; }
+    .result { margin-top: 28px; }
+    .summary { display: flex; justify-content: space-between; gap: 24px; align-items: center; border: 1px solid #1e3a56; background: #0a1a2e; border-radius: 24px; padding: 24px; }
+    .summary h2 { margin: 6px 0; font-size: 34px; }
+    .score { font-size: 64px; font-weight: 900; color: #7dd3fc; white-space: nowrap; }
+    .score small { font-size: 18px; color: #93a9c4; }
+    .market { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 14px; }
+    .metric { border: 1px solid #1e3a56; background: #081728; border-radius: 18px; padding: 16px; }
+    .metric span { display: block; color: #93c5fd; font-size: 13px; margin-bottom: 6px; }
+    .metric strong { font-size: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 14px; }
+    .card { display: flex; justify-content: space-between; gap: 16px; border: 1px solid #1e3a56; background: #081728; border-radius: 20px; padding: 18px; }
+    .card h3 { margin: 0 0 8px; font-size: 15px; color: #93c5fd; }
+    .card strong { display: block; margin-bottom: 8px; }
+    .card span { font-size: 28px; font-weight: 900; color: #e0f2fe; }
+    details { margin-top: 16px; border: 1px solid #1e3a56; border-radius: 18px; padding: 16px; background: #061221; }
+    pre { overflow: auto; color: #cbd5e1; font-size: 12px; }
+    .error { color: #fca5a5; }
+    @media (max-width: 640px) { form, .summary { flex-direction: column; align-items: stretch; } button { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Long Tail · Consumer Apps</p>
+      <h1>Check a Solana token before you swap.</h1>
+      <p>Paste a mint address and get a plain-language risk check built from CoinGecko market data and Solana on-chain data.</p>
+      <form id="check-form">
+        <input id="mint" name="mint" placeholder="Paste Solana token mint address" autocomplete="off" required />
+        <button type="submit">Run check</button>
+      </form>
+      <div class="samples">
+        <button type="button" data-mint="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">Try USDC</button>
+        <button type="button" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">Try BONK</button>
+      </div>
+      <p class="hint">This public demo reads CoinGecko public market data in the browser. The server build in the repository keeps the Analyst key server-side and uses the Pro host.</p>
+    </section>
+    <section id="result" class="result" aria-live="polite"></section>
+    <footer class="hint">Data by <a href="https://www.coingecko.com">CoinGecko API</a>. On-chain signals from Solana RPC; pool signals from DexScreener. Educational checklist only, not financial advice.</footer>
+  </main>
+  <script>
+    const form = document.querySelector('#check-form');
+    const result = document.querySelector('#result');
+    const mintInput = document.querySelector('#mint');
+    const MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+    const RPC_URL = 'https://solana-rpc.publicnode.com';
+
+    document.querySelectorAll('[data-mint]').forEach((button) => {
+      button.addEventListener('click', () => {
+        mintInput.value = button.dataset.mint;
+        form.requestSubmit();
+      });
+    });
+
+    const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, value));
+    function scoreLiquidity(v) {
+      if (!Number.isFinite(v)) return { score: 35, label: 'Liquidity unavailable', detail: 'No reliable liquidity figure was returned, so treat this cautiously.' };
+      if (v >= 500000) return { score: 92, label: 'Deep liquidity', detail: 'The pool is large enough that normal trade sizes are less likely to be distorted by price impact.' };
+      if (v >= 100000) return { score: 76, label: 'Usable liquidity', detail: 'The pool is workable, but larger buys still need a slippage check.' };
+      if (v >= 25000) return { score: 55, label: 'Thin liquidity', detail: 'Small test trades may be fine, but larger entries or exits can move the price.' };
+      return { score: 28, label: 'Very thin liquidity', detail: 'The pool is shallow, so a few trades can affect both entry and exit prices.' };
+    }
+    function scorePoolAge(v) {
+      if (!Number.isFinite(v)) return { score: 45, label: 'Pool age unknown', detail: 'No pool creation time was returned, so market history cannot be judged.' };
+      if (v >= 90) return { score: 88, label: 'Mature pool', detail: 'The pool has operated for a while and is not a brand-new launch pool.' };
+      if (v >= 30) return { score: 72, label: 'Some pool history', detail: 'It has passed the earliest volatility window, but holders and sell pressure still matter.' };
+      if (v >= 7) return { score: 55, label: 'New pool', detail: 'History is short, so price and liquidity can change quickly.' };
+      return { score: 30, label: 'Very new pool', detail: 'The pool launched recently, so unknown risk dominates.' };
+    }
+    function scoreAuthorities(input) {
+      if (!input.authoritiesKnown) return { score: 50, label: 'Authorities unknown', detail: 'The mint account could not be read, so mint and freeze authority status is unconfirmed.' };
+      const score = clamp(95 - (input.mintAuthority ? 35 : 0) - (input.freezeAuthority ? 30 : 0));
+      if (!input.mintAuthority && !input.freezeAuthority) return { score, label: 'Authorities renounced', detail: 'Mint and freeze authorities are not retained, leaving less room for unilateral rule changes.' };
+      if (input.mintAuthority && input.freezeAuthority) return { score, label: 'High authority risk', detail: 'Both mint and freeze authorities remain, so supply and freeze risk need close attention.' };
+      if (input.mintAuthority) return { score, label: 'Mint authority remains', detail: 'New supply may still be minted, so check whether issuance rules are transparent.' };
+      return { score, label: 'Freeze authority remains', detail: 'Accounts may still be frozen, so the exit path is not fully unconditional.' };
+    }
+    function scoreConcentration(v) {
+      if (!Number.isFinite(v)) return { score: 45, label: 'Concentration unknown', detail: 'Top holder share was not returned, so whale impact cannot be judged.' };
+      if (v <= 0.2) return { score: 88, label: 'Dispersed holders', detail: 'The top ten holders do not control much supply, limiting single-whale impact.' };
+      if (v <= 0.4) return { score: 68, label: 'Moderate concentration', detail: 'Large holders matter, so check whether they have been selling recently.' };
+      if (v <= 0.65) return { score: 45, label: 'Concentrated holders', detail: 'A small set of addresses controls much of the supply, so price can follow whale actions.' };
+      return { score: 24, label: 'Highly concentrated', detail: 'Supply is concentrated in a few addresses, so exit risk needs special care.' };
+    }
+    function scoreSellPressure(v) {
+      if (!Number.isFinite(v)) return { score: 50, label: 'Sell pressure unknown', detail: 'The 24h buy/sell mix was not returned, so short-term moves should not be overread.' };
+      if (v <= 0.35) return { score: 82, label: 'Low sell pressure', detail: 'Sells are a small share of 24h trades, so short-term exit pressure looks mild.' };
+      if (v <= 0.55) return { score: 64, label: 'Balanced trading', detail: 'Buys and sells are close, so direction depends more on incoming demand.' };
+      if (v <= 0.75) return { score: 42, label: 'Elevated sell pressure', detail: 'Sells already dominate enough that chasing buys can meet short-term exit flow.' };
+      return { score: 24, label: 'Very high sell pressure', detail: 'The last 24h is mostly selling, so waiting for pressure to clear is safer.' };
+    }
+    function buildCheck(input) {
+      const parts = {
+        liquidity: scoreLiquidity(input.liquidityUsd),
+        poolAge: scorePoolAge(input.poolAgeDays),
+        authorities: scoreAuthorities(input),
+        concentration: scoreConcentration(input.top10Share),
+        sellPressure: scoreSellPressure(input.sellPressure)
+      };
+      const weights = { liquidity: 0.28, poolAge: 0.16, authorities: 0.22, concentration: 0.2, sellPressure: 0.14 };
+      const total = Math.round(Object.entries(parts).reduce((sum, [key, part]) => sum + part.score * weights[key], 0));
+      const verdict = total >= 75 ? 'Relatively robust' : total >= 55 ? 'Small size only' : total >= 38 ? 'High risk' : 'Avoid for now';
+      const summary = total >= 75 ? 'No major red flag stands out, but position size and source data still deserve a check.' : total >= 55 ? 'There is a usable base, but at least one risk should be confirmed before buying.' : total >= 38 ? 'Red flags are common enough that only a tiny test or observation makes sense.' : 'Several indicators argue against a normal buy, so avoiding it is the safer call.';
+      return { total, verdict, summary, parts };
+    }
+    function compareToMedian(value, median) {
+      if (!Number.isFinite(value) || !Number.isFinite(median) || median === 0) return 'peer median unavailable';
+      const ratio = value / median;
+      if (ratio >= 2) return 'well above peer median';
+      if (ratio >= 1.15) return 'above peer median';
+      if (ratio <= 0.5) return 'well below peer median';
+      if (ratio <= 0.85) return 'below peer median';
+      return 'near peer median';
+    }
+    async function fetchJson(url, options) {
+      const response = await fetch(url, options);
+      if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+      return response.json();
+    }
+    async function rpc(method, params) {
+      const json = await fetchJson(RPC_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+      if (json.error) throw new Error(json.error.message || 'Solana RPC error');
+      return json.result;
+    }
+    function supplyUiFromMint(info) {
+      if (!info || info.supply == null || !Number.isFinite(info.decimals)) return undefined;
+      const supply = Number(info.supply) / 10 ** info.decimals;
+      return Number.isFinite(supply) && supply > 0 ? supply : undefined;
+    }
+    function summarizePairs(pairs) {
+      const solanaPairs = (pairs || []).filter((pair) => pair.chainId === 'solana');
+      if (!solanaPairs.length) return { source: 'DexScreener /latest/dex/tokens/{address}', found: false };
+      const deepest = solanaPairs.reduce((best, pair) => (pair.liquidity?.usd || 0) > (best.liquidity?.usd || 0) ? pair : best);
+      const totalLiquidityUsd = solanaPairs.reduce((sum, pair) => sum + (Number.isFinite(pair.liquidity?.usd) ? pair.liquidity.usd : 0), 0);
+      const buys = deepest.txns?.h24?.buys;
+      const sells = deepest.txns?.h24?.sells;
+      const totalTxns = Number.isFinite(buys) && Number.isFinite(sells) ? buys + sells : 0;
+      return {
+        source: 'DexScreener /latest/dex/tokens/{address}',
+        found: true,
+        pairCount: solanaPairs.length,
+        liquidityUsd: totalLiquidityUsd > 0 ? totalLiquidityUsd : undefined,
+        volume24hUsd: deepest.volume?.h24,
+        poolAgeDays: Number.isFinite(deepest.pairCreatedAt) ? Math.max(0, (Date.now() - deepest.pairCreatedAt) / 86400000) : undefined,
+        sellPressure: totalTxns > 0 ? sells / totalTxns : undefined,
+        buys24h: buys,
+        sells24h: sells
+      };
+    }
+    async function checkToken(mintAddress) {
+      const settled = (result) => result.status === 'fulfilled' ? result.value : undefined;
+      const mintResult = await Promise.allSettled([rpc('getAccountInfo', [mintAddress, { encoding: 'jsonParsed' }])]).then(([r]) => r);
+      const mintRaw = settled(mintResult);
+      const info = mintRaw?.value?.data?.parsed?.info || {};
+      const mint = mintRaw ? { source: 'Solana RPC getAccountInfo(jsonParsed)', mintAuthority: info.mintAuthority ?? null, freezeAuthority: info.freezeAuthority ?? null, decimals: info.decimals, supply: info.supply, supplyUi: supplyUiFromMint(info) } : undefined;
+      const [largestResult, dexResult, marketResult, peersResult] = await Promise.allSettled([
+        rpc('getTokenLargestAccounts', [mintAddress]),
+        fetchJson(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(mintAddress)}`),
+        fetchJson(`https://api.coingecko.com/api/v3/coins/solana/contract/${encodeURIComponent(mintAddress)}`),
+        fetchJson('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=50&page=1&sparkline=false')
+      ]);
+      const largestRaw = settled(largestResult);
+      const accounts = largestRaw?.value || [];
+      const top10 = accounts.slice(0, 10).reduce((sum, item) => sum + Number(item.uiAmount || 0), 0);
+      const largest = largestRaw ? { source: 'Solana RPC getTokenLargestAccounts', top10Share: Number.isFinite(mint?.supplyUi) && mint.supplyUi > 0 ? top10 / mint.supplyUi : undefined, top10ShareBasis: 'total supply' } : undefined;
+      const dex = dexResult.status === 'fulfilled' ? summarizePairs(dexResult.value.pairs) : undefined;
+      const marketData = marketResult.status === 'fulfilled' ? marketResult.value : undefined;
+      const md = marketData?.market_data || {};
+      const market = marketData ? { source: 'CoinGecko /coins/solana/contract/{address}', id: marketData.id, symbol: marketData.symbol, name: marketData.name, priceUsd: md.current_price?.usd, marketCapUsd: md.market_cap?.usd, volume24hUsd: md.total_volume?.usd, priceChange24h: md.price_change_percentage_24h, liquidityUsd: md.total_value_locked?.usd } : undefined;
+      let peers;
+      if (peersResult.status === 'fulfilled') {
+        const volumes = peersResult.value.map((row) => row.total_volume).filter(Number.isFinite).sort((a, b) => a - b);
+        const mid = Math.floor(volumes.length / 2);
+        peers = { source: 'CoinGecko /coins/markets?category=solana-ecosystem', medianVolume24hUsd: volumes.length ? (volumes.length % 2 ? volumes[mid] : (volumes[mid - 1] + volumes[mid]) / 2) : undefined, sampleSize: volumes.length };
+      }
+      if (!mint && !dex?.found && !market) throw new Error('All data sources are unavailable for this token right now.');
+      const unavailable = [['Solana mint account', mintResult], ['Solana largest accounts', largestResult], ['DexScreener pools', dexResult], ['CoinGecko market', marketResult], ['CoinGecko peer median', peersResult]].filter(([, r]) => r.status === 'rejected').map(([name, r]) => `${name}: ${r.reason?.message || 'unavailable'}`);
+      const input = { liquidityUsd: dex?.liquidityUsd ?? market?.liquidityUsd, poolAgeDays: dex?.poolAgeDays, mintAuthority: mint?.mintAuthority, freezeAuthority: mint?.freezeAuthority, authoritiesKnown: Boolean(mint), top10Share: largest?.top10Share, sellPressure: dex?.sellPressure };
+      return { mintAddress, mode: market ? 'live' : 'live-partial', market, dex, solana: { mint, largest }, check: buildCheck(input), comparisons: { volume24h: compareToMedian(market?.volume24hUsd ?? dex?.volume24hUsd, peers?.medianVolume24hUsd) }, sources: [market?.source, dex?.source, mint?.source, largest?.source, peers?.source].filter(Boolean), unavailable };
+    }
+    function money(value) {
+      if (!Number.isFinite(value)) return 'unavailable';
+      return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: value < 1 ? 6 : 0 }).format(value);
+    }
+    function card(title, part) {
+      return `<article class="card"><div><h3>${title}</h3><strong>${part.label}</strong><p>${part.detail}</p></div><span>${part.score}</span></article>`;
+    }
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const mint = mintInput.value.trim();
+      if (!MINT_PATTERN.test(mint)) {
+        result.innerHTML = '<p class="error">That does not look like a Solana mint address.</p>';
+        return;
+      }
+      result.innerHTML = '<p>Checking market and on-chain signals…</p>';
+      try {
+        const data = await checkToken(mint);
+        const parts = data.check.parts;
+        result.innerHTML = `
+          <div class="summary">
+            <div><p class="eyebrow">${data.mode} mode</p><h2>${data.check.verdict}</h2><p>${data.check.summary}</p><p class="hint">24h volume is ${data.comparisons.volume24h}.</p></div>
+            <div class="score">${data.check.total}<small>/100</small></div>
+          </div>
+          <div class="market">
+            <div class="metric"><span>Token</span><strong>${data.market?.name || 'CoinGecko pending'}</strong></div>
+            <div class="metric"><span>Price</span><strong>${money(data.market?.priceUsd)}</strong></div>
+            <div class="metric"><span>Market cap</span><strong>${money(data.market?.marketCapUsd)}</strong></div>
+            <div class="metric"><span>24h volume</span><strong>${money(data.market?.volume24hUsd ?? data.dex?.volume24hUsd)}</strong></div>
+          </div>
+          <div class="grid">
+            ${card('Liquidity', parts.liquidity)}
+            ${card('Pool age', parts.poolAge)}
+            ${card('Authorities', parts.authorities)}
+            ${card('Holder concentration', parts.concentration)}
+            ${card('Sell pressure', parts.sellPressure)}
+          </div>
+          <details><summary>Sources and raw signals</summary><pre>${JSON.stringify(data, null, 2)}</pre></details>
+        `;
+      } catch (error) {
+        result.innerHTML = `<p class="error">${error.message || 'Check failed'}</p>`;
+      }
+    });
+  </script>
+</body>
+</html>
