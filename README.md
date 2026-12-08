@@ -34,7 +34,21 @@ Pool-level signals that the CoinGecko token endpoint does not expose — total D
 
 ## Screenshots
 
-Screenshots will be added before submission after the live API key is configured.
+Home:
+
+![Home](docs/screenshots/01-home.png)
+
+USDC report:
+
+![USDC report](docs/screenshots/02-usdc-report.png)
+
+BONK report:
+
+![BONK report](docs/screenshots/03-bonk-report.png)
+
+Sources and unavailable-source handling:
+
+![Sources and raw signals](docs/screenshots/04-sources.png)
 
 ## Safety note
 
